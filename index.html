@@ -1,0 +1,244 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>still. — Study Timer</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f6f2;color:#292b27;font-family:Arial,sans-serif}
+header{padding:24px 8%;border-bottom:1px solid #e8e6df;display:flex;justify-content:space-between}
+.logo{font:30px Georgia,serif}
+.logo span{color:#71836b}
+header small{color:#999;margin-top:10px}
+main{max-width:950px;margin:55px auto;padding:0 20px}
+h1{font:40px Georgia,serif;margin:12px 0}
+p,.muted{color:#92938b;font-size:13px}
+.tag{color:#71836b;font-size:11px;letter-spacing:2px}
+.layout{display:grid;grid-template-columns:1.5fr 1fr;gap:18px;margin-top:30px}
+.card{background:#fffefa;border:1px solid #e8e6df;border-radius:12px;padding:25px}
+.timer{text-align:center}
+.modes{display:flex;justify-content:center;gap:8px;margin-bottom:25px}
+button{cursor:pointer;font:inherit}
+.mode{border:0;background:none;color:#888;padding:10px;border-radius:6px}
+.mode.active{background:#e8ede4;color:#61765d}
+.clock{width:240px;height:240px;margin:auto;display:grid;place-items:center;position:relative}
+svg{position:absolute;width:100%;height:100%;transform:rotate(-90deg)}
+circle{fill:none;stroke-width:4}
+.track{stroke:#efeee8}
+.bar{stroke:#71836b;stroke-linecap:round;stroke-dasharray:691;stroke-dashoffset:0}
+.time{font-size:62px;letter-spacing:-3px}
+.clock small{display:block;color:#999;margin-top:5px}
+.status{color:#71836b;font-size:13px;margin:18px}
+.primary{background:#71836b;color:white;border:0;border-radius:6px;padding:13px 30px}
+.secondary{background:none;border:1px solid #e8e6df;padding:12px 17px;border-radius:6px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+.stat{background:#f7f6f2;padding:15px;border-radius:7px}
+.stat strong{font-size:24px;display:block;font-weight:500}
+.stat small{color:#999}
+.goal{display:flex;justify-content:space-between;margin:20px 0 10px;font-size:12px}
+.trackbar{height:6px;background:#eee;border-radius:10px;overflow:hidden}
+.fill{height:100%;width:0;background:#71836b}
+.settings{margin-top:15px}
+.setting{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #eee;font-size:13px}
+input{width:55px;padding:6px;border:1px solid #eee;border-radius:5px}
+.history{margin-top:15px}
+.item{font-size:12px;color:#888;margin-top:12px}
+footer{text-align:center;padding:35px;color:#aaa;font-size:11px}
+@media(max-width:650px){.layout{grid-template-columns:1fr}main{margin:35px auto}h1{font-size:34px}}
+</style>
+</head>
+
+<body>
+<header>
+  <div class="logo">still<span>.</span></div>
+  <small>A little time for yourself.</small>
+</header>
+
+<main>
+  <div class="tag">YOUR QUIET WORKSPACE</div>
+  <h1>Make room to focus.</h1>
+  <p>One thing at a time. That's enough.</p>
+
+  <div class="layout">
+    <section class="card timer">
+      <div class="modes">
+        <button class="mode active" data-mode="focus">Focus</button>
+        <button class="mode" data-mode="short">Short break</button>
+        <button class="mode" data-mode="long">Long break</button>
+      </div>
+
+      <div class="clock">
+        <svg viewBox="0 0 240 240">
+          <circle class="track" cx="120" cy="120" r="110"/>
+          <circle class="bar" id="bar" cx="120" cy="120" r="110"/>
+        </svg>
+        <div>
+          <div class="time" id="time">25:00</div>
+          <small id="label">TIME TO FOCUS</small>
+        </div>
+      </div>
+
+      <div class="status" id="status">Ready when you are.</div>
+      <button class="primary" id="start">Start focusing</button>
+      <button class="secondary" id="reset">↺</button>
+    </section>
+
+    <aside>
+      <section class="card">
+        <h3>Today's progress</h3>
+        <p>Small steps add up.</p>
+        <div class="goal">
+          <span>Daily goal</span>
+          <b id="goal">0 / 120 min</b>
+        </div>
+        <div class="trackbar"><div class="fill" id="fill"></div></div>
+        <div class="stats">
+          <div class="stat"><strong id="sessions">0</strong><small>Sessions</small></div>
+          <div class="stat"><strong id="minutes">0</strong><small>Focus minutes</small></div>
+        </div>
+      </section>
+
+      <section class="card settings">
+        <h3>Your settings</h3>
+        <div class="setting">Focus <input id="focus" type="number" min="1" max="120" value="25"></div>
+        <div class="setting">Short break <input id="short" type="number" min="1" max="60" value="5"></div>
+        <div class="setting">Long break <input id="long" type="number" min="1" max="60" value="15"></div>
+      </section>
+
+      <section class="card history">
+        <h3>Recent sessions</h3>
+        <div id="history" class="muted">Nothing here yet.</div>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer>Made for slower days and better focus.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const names = {focus:"TIME TO FOCUS",short:"TAKE A BREATHER",long:"TIME TO RESET"};
+
+let mode = "focus", running = false;
+let total = 1500, left = 1500, end = 0, timer;
+let saved = JSON.parse(localStorage.getItem("still-data") || "{}");
+
+let minutes = saved.day === new Date().toDateString() ? saved.minutes || 0 : 0;
+let sessions = saved.day === new Date().toDateString() ? saved.sessions || [] : [];
+
+function length() {
+  return Math.max(1, Math.min(120, Number($(mode).value) || 1)) * 60;
+}
+
+function display() {
+  $("time").textContent = Math.floor(left/60).toString().padStart(2,"0") + ":" + (left%60).toString().padStart(2,"0");
+  $("label").textContent = names[mode];
+  $("bar").style.strokeDashoffset = 691 * (1-left/total);
+  $("start").textContent = running ? "Pause" : left === total ? "Start focusing" : "Resume";
+  $("status").textContent = running ? "You're doing great. Keep going." : "Ready when you are.";
+  document.title = $("time").textContent + " — still.";
+}
+
+function save() {
+  localStorage.setItem("still-data", JSON.stringify({
+    day:new Date().toDateString(), minutes, sessions
+  }));
+}
+
+function stats() {
+  $("minutes").textContent = minutes;
+  $("sessions").textContent = sessions.length;
+  $("goal").textContent = minutes + " / 120 min";
+  $("fill").style.width = Math.min(100, minutes/120*100) + "%";
+  $("history").innerHTML = sessions.length
+    ? sessions.map(s => `<div class="item">● ${s} </div>`).join("")
+    : "Nothing here yet.";
+}
+
+function stop() {
+  running = false;
+  clearInterval(timer);
+  display();
+}
+
+function tick() {
+  left = Math.max(0, Math.ceil((end-Date.now())/1000));
+  display();
+
+  if(left === 0) {
+    stop();
+    if(mode === "focus") {
+      let m = Math.round(total/60);
+      minutes += m;
+      sessions.unshift("Focus · " + m + " min");
+      sessions = sessions.slice(0,8);
+      save();
+      stats();
+      $("status").textContent = "Nice work! Time for a break.";
+      $("start").textContent = "Start break";
+    } else {
+      $("status").textContent = "Break finished. Ready to focus?";
+      $("start").textContent = "Start focusing";
+    }
+    $("label").textContent = "FINISHED";
+    $("time").textContent = "00:00";
+    if("Notification" in window && Notification.permission === "granted")
+      new Notification("Still", {body:"Your timer has finished!"});
+  }
+}
+
+function choose(m) {
+  stop();
+  mode = m;
+  document.querySelectorAll(".mode").forEach(b =>
+    b.classList.toggle("active", b.dataset.mode === m));
+  total = left = length();
+  display();
+}
+
+$("start").onclick = () => {
+  if(left === 0) {
+    choose(mode === "focus" ? "short" : "focus");
+    return;
+  }
+  if(running) {
+    left = Math.max(0,Math.ceil((end-Date.now())/1000));
+    stop();
+  } else {
+    running = true;
+    end = Date.now() + left*1000;
+    timer = setInterval(tick,250);
+    display();
+  }
+};
+
+$("reset").onclick = () => {
+  stop();
+  total = left = length();
+  display();
+};
+
+document.querySelectorAll(".mode").forEach(b =>
+  b.onclick = () => choose(b.dataset.mode));
+
+["focus","short","long"].forEach(id =>
+  $(id).onchange = () => {
+    $(id).value = Math.max(1,Math.min(id==="focus"?120:60,Number($(id).value)||1));
+    if(mode===id && !running) {
+      total = left = length();
+      display();
+    }
+  });
+
+document.addEventListener("visibilitychange", () => {
+  if(!document.hidden && running) tick();
+});
+
+stats();
+display();
+</script>
+</body>
+</html>
